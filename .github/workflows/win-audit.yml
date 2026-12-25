@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   clang64-full-stack:
-    # Build fcitx5 core + libime + addons fully on Windows (clang64), run all upstream tests.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,46 +36,65 @@ jobs:
             mingw-w64-clang-x86_64-marisa
             mingw-w64-clang-x86_64-opencc
             mingw-w64-clang-x86_64-zstd
+            mingw-w64-clang-x86_64-gtest
             git
-            python
-      - name: Build fcitx5 (DBUS=On, no keyboard)
+            meson
+            bison
+            flex
+            mingw-w64-clang-x86_64-python
+      - name: Build+install libxkbcommon
+        shell: msys2 {0}
+        run: |
+          set -e
+          curl -sSL -o xkb.tar.gz https://codeload.github.com/xkbcommon/libxkbcommon/tar.gz/refs/tags/xkbcommon-1.13.3
+          tar -xzf xkb.tar.gz
+          cd libxkbcommon-xkbcommon-1.13.3
+          meson setup build -Denable-wayland=false -Denable-x11=false -Denable-docs=false -Denable-xkbregistry=false
+          meson compile -C build
+          meson install -C build
+      - name: Stage xkeyboard-config data
+        shell: msys2 {0}
+        run: |
+          set -e
+          curl -sSL -o xkc.tar.xz https://www.x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-2.43.tar.xz
+          tar -xf xkc.tar.xz
+          mkdir -p /clang64/share/xkb
+          cp -r xkeyboard-config-2.43/rules xkeyboard-config-2.43/symbols xkeyboard-config-2.43/types xkeyboard-config-2.43/compat xkeyboard-config-2.43/keycodes /clang64/share/xkb/
+          printf 'prefix=/clang64\ndatadir=${prefix}/share\nxkb_base=${datadir}/xkb\nName: xkeyboard-config\nVersion: 2.43\n' > /clang64/lib/pkgconfig/xkeyboard-config.pc
+      - name: Build fcitx5 core (DBUS=On, KEYBOARD=On)
         shell: msys2 {0}
         run: |
           curl -sSL -o f5.tar.gz https://codeload.github.com/takomitkm/fcitx5/tar.gz/refs/heads/master
           tar -xzf f5.tar.gz || true
           test -d fcitx5-master
           cd fcitx5-master
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DENABLE_DBUS=On -DENABLE_X11=Off -DENABLE_WAYLAND=Off -DENABLE_ENCHANT=Off \
-            -DENABLE_SERVER=Off -DENABLE_XDGAUTOSTART=Off -DENABLE_LIBUUID=Off \
-            -DENABLE_KEYBOARD=Off -DENABLE_DOC=Off -DCMAKE_INSTALL_PREFIX=/clang64 \
-            -DCMAKE_CXX_FLAGS=-fexperimental-library 2>&1 | tee ../f5-cfg.log
-          cmake --build build 2>&1 | tee ../f5-build.log
-          cmake --install build 2>&1 | tee ../f5-install.log
-          cd build && ctest --output-on-failure 2>&1 | tee ../../f5-ctest.log; cd ../..
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_DBUS=On -DENABLE_X11=Off -DENABLE_WAYLAND=Off -DENABLE_ENCHANT=Off -DENABLE_SERVER=Off -DENABLE_XDGAUTOSTART=Off -DENABLE_LIBUUID=Off -DENABLE_KEYBOARD=On -DENABLE_DOC=Off -DCMAKE_INSTALL_PREFIX=/clang64 -DISOCODES_ISO639_JSON=/clang64/share/iso-codes/json/iso_639-3.json -DCMAKE_CXX_FLAGS=-fexperimental-library 2>&1 | tee ../f5-cfg.log
+          cmake --build build -- -k 0 2>&1 | tee ../f5-build.log || true
+          cmake --install build 2>&1 | tee ../f5-install.log || true
+          cd build && ctest --output-on-failure 2>&1 | tee ../../f5-ctest.log || true
       - name: Build libime
         shell: msys2 {0}
         run: |
+          cd /github/workspace
           curl -sSL -o libime.tar.gz https://codeload.github.com/takomitkm/libime/tar.gz/refs/heads/master
           tar -xzf libime.tar.gz || true
           test -d libime-master
           cd libime-master
-          git init -q . 2>/dev/null || true
           mkdir -p src/libime/core/kenlm
           curl -sSL -o kenlm.tar.gz https://codeload.github.com/kpu/kenlm/tar.gz/refs/heads/master
           tar -xzf kenlm.tar.gz --strip-components=1 -C src/libime/core/kenlm
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/clang64 2>&1 | tee ../libime-cfg.log
-          cmake --build build 2>&1 | tee ../libime-build.log
-          cmake --install build 2>&1 | tee ../libime-install.log
-          cd build && ctest --output-on-failure --timeout 600 2>&1 | tee ../../libime-ctest.log; cd ../..
+          cmake --build build -- -k 0 2>&1 | tee ../libime-build.log || true
+          cmake --install build 2>&1 | tee ../libime-install.log || true
+          cd build && ctest --output-on-failure --timeout 600 2>&1 | tee ../../libime-ctest.log || true
       - name: Build addons (no GUI) + test
         shell: msys2 {0}
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_GUI=Off -DENABLE_BROWSER=Off \
-            -DENABLE_CLOUDPINYIN=Off 2>&1 | tee cfg.log
-          cmake --build build -- -k 0 2>&1 | tee build.log
-          cd build && ctest --output-on-failure --timeout 600 2>&1 | tee ../ctest.log; cd ..
-          ls bin/*.dll 2>/dev/null | tee addons-dlls.log || find . -name '*.dll' | head -30 | tee addons-dlls.log
+          cd /github/workspace
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_GUI=Off -DENABLE_BROWSER=Off -DENABLE_CLOUDPINYIN=Off 2>&1 | tee cfg.log
+          cmake --build build -- -k 0 2>&1 | tee build.log || true
+          cd build && ctest --output-on-failure --timeout 600 2>&1 | tee ../ctest.log || true
+          find . -name '*.dll' | head -40 | tee ../addons-dlls.log
       - name: Upload all logs
         uses: actions/upload-artifact@v4
         if: always()
