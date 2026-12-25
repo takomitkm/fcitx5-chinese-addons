@@ -38,9 +38,9 @@ jobs:
             mingw-w64-clang-x86_64-zstd
             mingw-w64-clang-x86_64-gtest
             git
-            meson
             bison
             flex
+            mingw-w64-clang-x86_64-meson
             mingw-w64-clang-x86_64-python
       - name: Build+install libxkbcommon
         shell: msys2 {0}
