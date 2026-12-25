@@ -57,9 +57,9 @@ jobs:
         run: |
           set -e
           curl -sSL -o xkc.tar.xz https://www.x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-2.43.tar.xz
-          tar -xf xkc.tar.xz
+          tar -xf xkc.tar.xz || true   # symlinked symbols (caps->capslock etc.) need Windows privileges
           mkdir -p /clang64/share/xkb
-          cp -r xkeyboard-config-2.43/rules xkeyboard-config-2.43/symbols xkeyboard-config-2.43/types xkeyboard-config-2.43/compat xkeyboard-config-2.43/keycodes /clang64/share/xkb/
+          cp -r xkeyboard-config-2.43/rules xkeyboard-config-2.43/symbols xkeyboard-config-2.43/types xkeyboard-config-2.43/compat xkeyboard-config-2.43/keycodes /clang64/share/xkb/ || true
           printf 'prefix=/clang64\ndatadir=${prefix}/share\nxkb_base=${datadir}/xkb\nName: xkeyboard-config\nVersion: 2.43\n' > /clang64/lib/pkgconfig/xkeyboard-config.pc
       - name: Build fcitx5 core (DBUS=On, KEYBOARD=On)
         shell: msys2 {0}
