@@ -43,7 +43,8 @@ jobs:
         shell: msys2 {0}
         run: |
           curl -sSL -o f5.tar.gz https://codeload.github.com/takomitkm/fcitx5/tar.gz/refs/heads/master
-          tar -xzf f5.tar.gz
+          tar -xzf f5.tar.gz || true
+          test -d fcitx5-master
           cd fcitx5-master
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DENABLE_DBUS=On -DENABLE_X11=Off -DENABLE_WAYLAND=Off -DENABLE_ENCHANT=Off \
@@ -57,7 +58,8 @@ jobs:
         shell: msys2 {0}
         run: |
           curl -sSL -o libime.tar.gz https://codeload.github.com/takomitkm/libime/tar.gz/refs/heads/master
-          tar -xzf libime.tar.gz
+          tar -xzf libime.tar.gz || true
+          test -d libime-master
           cd libime-master
           git init -q . 2>/dev/null || true
           mkdir -p src/libime/core/kenlm
